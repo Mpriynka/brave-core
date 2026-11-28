@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <initializer_list>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <utility>
@@ -1685,8 +1686,23 @@ int BraveTabContainer::GetUnpinnedTabsTotalHeight() const {
     return 0;
   }
 
-  auto [first_slot_view, last_slot_view] = FindVisibleUnpinnedSlotViews();
-  if (!first_slot_view || !last_slot_view) {
+  int top = std::numeric_limits<int>::max();
+  int bottom = std::numeric_limits<int>::min();
+  for (TabSlotView* slot_view : layout_helper_->GetTabSlotViews()) {
+    if (slot_view->GetTabSlotViewType() == TabSlotView::ViewType::kTab) {
+      Tab* tab = static_cast<Tab*>(slot_view);
+      if (tab->data().pinned || tab->closing() || 
+          (tab->group() && controller_->IsGroupCollapsed(*tab->group()))) {
+            continue;
+          }
+    }
+
+    const gfx::Rect bounds = GetIdealBoundsOf(slot_view);
+    top = std::min(top, bounds.y());
+    bottom = std::max(bottom, bounds.bottom());
+  }
+
+  if (top == std::numeric_limits<int>::max()) {
     // All tabs may already have data().pinned == true (set eagerly via
     // TabModel::UpdateProperties during MoveTabsRecursive) while the layout
     // helper still has a stale count. This can happen mid-notification when
@@ -1694,12 +1710,7 @@ int BraveTabContainer::GetUnpinnedTabsTotalHeight() const {
     // layout_helper_ is updated one notification at a time.
     return 0;
   }
-  int total_height = 0;
-
-  const gfx::Rect first_bounds = GetIdealBoundsOf(first_slot_view);
-  const gfx::Rect last_bounds = GetIdealBoundsOf(last_slot_view);
-
-  total_height += std::max(0, last_bounds.bottom() - first_bounds.y());
+  const int total_height = std::max(0, bottom - top);
 
   // Add margins
   total_height += 2 * tabs::kMarginForVerticalTabContainers;
